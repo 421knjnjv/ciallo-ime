@@ -20,4 +20,6 @@
     <string name="settings_keyboard">键盘外观</string>
     <string name="settings_transparent_keyboard">透明键盘</string>
     <string name="settings_transparent_keyboard_summary">默认开启。横屏悬浮时，面板和键帽半透明，文字保持清晰。关闭后恢复不透明。手机竖屏底部键盘始终不透明。</string>
+    <string name="settings_suggestions_privacy">英文联想默认开启。网址栏、标记为禁用建议或禁止个性化学习的文本框仍可使用内置英文词表和短语表，提供单词补全、词组和下一词联想。这些字段不联网，不读取或写入个人词频，也不使用个性化排序。密码框、邮箱框不显示候选。普通文本框的联网联想默认关闭，开启后仅通过 HTTPS 向百度发送当前 2–32 个字母的拼音或英文词。开启惯用词组学习后，英文词频和前后词统计保存在本机，可随时清空。</string>
+    <string name="settings_clipboard_privacy">默认开启。输入法使用期间最多在本机保存最近 10 条纯文本，重启后保留。密码框、网址栏、标记为禁用建议或禁止个性化学习的输入框不采集剪贴板内容。系统标记为敏感的剪贴板内容也会跳过。关闭开关会暂停保存，已有记录可单独清空。</string>
 </resources>

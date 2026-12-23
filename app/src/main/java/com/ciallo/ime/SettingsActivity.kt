@@ -118,7 +118,7 @@ class SettingsActivity : Activity() {
         addTitle("数据与隐私")
         addSwitch("联网词组联想", ImePreferences.online)
         container.addView(TextView(this).apply {
-            text = "联网联想默认关闭。开启后，仅通过 HTTPS 向百度发送当前 2–32 个字母的拼音或英文词，用于提供联想。密码框、邮箱和网址等直接输入框，以及标记为禁用建议或个性化学习的输入框不会发起请求。英文联想默认启用，可离线使用。启用惯用词组学习后，英文词频和前后词统计保存在本机，可以清空。"
+            setText(R.string.settings_suggestions_privacy)
         })
         addButton("清空个人学习数据") {
             AlertDialog.Builder(this).setMessage("清空 Rime 用户词典、词频和前后词统计？")
@@ -145,7 +145,7 @@ class SettingsActivity : Activity() {
         }
         addSwitch("保存剪贴板历史", ClipboardHistory.enabled)
         container.addView(TextView(this).apply {
-            text = "默认开启。输入法使用期间最多在本机保存最近 10 条纯文本，重启后保留。密码等敏感输入框和系统标记的敏感剪贴板内容会被跳过。关闭开关会暂停保存，已有记录可单独清空。"
+            setText(R.string.settings_clipboard_privacy)
         })
         addButton("清空剪贴板历史") {
             AlertDialog.Builder(this).setMessage("清空 Ciallo 保存的剪贴板历史？")

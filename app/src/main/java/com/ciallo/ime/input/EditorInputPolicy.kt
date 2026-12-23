@@ -9,8 +9,12 @@ internal class EditorInputPolicy(
     val noSuggestions: Boolean = false,
     val uri: Boolean = false,
 ) {
-    val allowsLearning: Boolean get() = !sensitive && !uri
-    val allowsSuggestions: Boolean get() = !sensitive && !uri && !noSuggestions
+    private val restricted: Boolean get() = sensitive || uri || noSuggestions
+    val allowsClipboardHistory: Boolean get() = !restricted
+    val allowsLearning: Boolean get() = !direct && !restricted
+    val allowsOnlineSuggestions: Boolean get() = !direct && !restricted
+
+    fun usesEnglishComposition(english: Boolean, caps: Boolean): Boolean = english && !caps && !direct
 
     fun usesPinyin(english: Boolean, caps: Boolean): Boolean = !caps && !english && !direct
 

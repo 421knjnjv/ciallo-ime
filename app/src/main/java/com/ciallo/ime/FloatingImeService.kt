@@ -68,7 +68,7 @@ class FloatingImeService : InputMethodService() {
     private var caps = false
     private var english = false
     private var active = false
-    private var editorPolicy = EditorInputPolicy(sensitive = true)
+    private var editorPolicy = EditorInputPolicy(direct = true, sensitive = true)
     private val sensitive: Boolean get() = editorPolicy.sensitive
     private val direct: Boolean get() = editorPolicy.direct
     private var rows = KeyboardLayout.rows
@@ -338,7 +338,7 @@ class FloatingImeService : InputMethodService() {
 
     private val pinyin: Boolean get() = editorPolicy.usesPinyin(english, caps)
     private val englishComposition: Boolean
-        get() = english && !caps && !direct && editorPolicy.allowsSuggestions &&
+        get() = editorPolicy.usesEnglishComposition(english, caps) &&
             preferences[ImePreferences.englishSuggestions] != false
 
     private val canLearn: Boolean get() = editorPolicy.allowsLearning && preferences[ImePreferences.learning] != false
@@ -487,7 +487,7 @@ class FloatingImeService : InputMethodService() {
     }
 
     private fun updateRimeCandidates() {
-        val request = (code to rimeProfile()).takeIf { active && pinyin && !sensitive && code.isNotEmpty() }
+        val request = (code to rimeProfile().copy(learning = canLearn)).takeIf { active && pinyin && !sensitive && code.isNotEmpty() }
         if (request == rimeRequest) return
         rimeJob?.cancel()
         rimeRequest = request
@@ -537,7 +537,7 @@ class FloatingImeService : InputMethodService() {
 
     private fun updateOnlineSuggestions() {
         val request = (code to englishComposition).takeIf {
-            active && (pinyin || englishComposition) && editorPolicy.allowsSuggestions &&
+            active && (pinyin || englishComposition) && editorPolicy.allowsOnlineSuggestions &&
                 preferences[ImePreferences.online] == true && code.length in 2..32
         }
         if (request == onlineRequest) return
@@ -621,7 +621,7 @@ class FloatingImeService : InputMethodService() {
     }
 
     private fun updateClipboardListener() {
-        val listen = active && !sensitive &&
+        val listen = active && editorPolicy.allowsClipboardHistory &&
             ((ready && preferences[ClipboardHistory.enabled] != false) || mode == PanelContent.Mode.CLIPBOARD)
         if (listen == clipboardListening) return
         clipboardListening = listen
@@ -630,13 +630,13 @@ class FloatingImeService : InputMethodService() {
     }
 
     private fun syncClipboard(): Boolean {
-        if (!active || sensitive) return false
+        if (!active || !editorPolicy.allowsClipboardHistory) return false
         val panelOpen = mode == PanelContent.Mode.CLIPBOARD
         if (!panelOpen && preferences[ClipboardHistory.enabled] == false) return false
         val clip = clipboard.primaryClip
         val text = clip?.let {
             ClipboardHistory.plainText(
-                sensitiveEditor = sensitive,
+                sensitiveEditor = !editorPolicy.allowsClipboardHistory,
                 flag = { key -> it.description.extras?.getBoolean(key) == true },
                 items = { (0 until it.itemCount).asSequence().map { index -> it.getItemAt(index).text } },
             )
@@ -671,7 +671,7 @@ class FloatingImeService : InputMethodService() {
         val historyKey = if (mode == PanelContent.Mode.EMOJI) ImePreferences.emoji else ImePreferences.symbols
         val recent = if (mode == PanelContent.Mode.CLIPBOARD) ClipboardHistory.read(preferences)
             else ImePreferences.history(preferences, historyKey)
-        accessory = PanelContent(this).create(mode, category, recent, sensitive,
+        accessory = PanelContent(this).create(mode, category, recent, !editorPolicy.allowsClipboardHistory,
             clipboardText = currentClipboardText,
             saveClipboardHistory = preferences[ClipboardHistory.enabled] != false,
             onClearClipboardHistory = ::clearClipboardHistory,
@@ -683,7 +683,7 @@ class FloatingImeService : InputMethodService() {
             onCategory = { category = it; showPanel() },
             onBack = { mode = PanelContent.Mode.KEYS; showPanel() },
             onInsert = { text ->
-                if (active && (selectedMode != PanelContent.Mode.CLIPBOARD || !sensitive)) {
+                if (active && (selectedMode != PanelContent.Mode.CLIPBOARD || editorPolicy.allowsClipboardHistory)) {
                     finishCode()
                     if (insert(text) && !sensitive && selectedMode != PanelContent.Mode.CLIPBOARD) {
                         serviceScope.launch { ImePreferences.remember(applicationContext, historyKey, text) }
