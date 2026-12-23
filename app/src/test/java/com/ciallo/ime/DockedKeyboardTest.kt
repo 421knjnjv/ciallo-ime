@@ -30,10 +30,15 @@ class DockedKeyboardTest {
 
     @Test fun portraitHasCompactRowsAndFitsBottomAtFullWidth() {
         val bounds = DockedBounds.fit(360, 714, 1f)
-        assertEquals(DockedBounds(498, 360, 216), bounds)
-        assertEquals(43, (bounds.height - TOP_BAR_HEIGHT_DP) / 4)
-        assertEquals(DockedBounds(734, 360, 216), DockedBounds.fit(360, 950, 1f))
-        assertEquals(DockedBounds(0, 360, 200), DockedBounds.fit(360, 200, 1f))
+        assertEquals(DockedBounds(482, 360, 232, 16), bounds)
+        assertEquals(172, bounds.height - bounds.bottomPadding - TOP_BAR_HEIGHT_DP)
+        assertEquals(DockedBounds(718, 360, 232, 16), DockedBounds.fit(360, 950, 1f))
+        assertEquals(DockedBounds(964, 720, 464, 32), DockedBounds.fit(720, 1428, 2f))
+    }
+
+    @Test fun shortPortraitReducesPaddingBeforeKeyHeight() {
+        assertEquals(DockedBounds(0, 360, 224, 8), DockedBounds.fit(360, 224, 1f))
+        assertEquals(DockedBounds(0, 360, 200, 0), DockedBounds.fit(360, 200, 1f))
     }
 
     @Test fun landscapeDefaultsFitFourRowsAndRestoreAfterPortrait() {
@@ -66,8 +71,10 @@ class DockedKeyboardTest {
     }
 
     @Test fun dockedInsetsReserveHeightAndFloatingInsetsOnlyLimitTouch() {
-        assertEquals(InsetsSpec(498, 498, 0, 498, 360, 714),
-            ImeInsetsCalculator.compute(738, 0, 498, 360, 216, docked = true))
+        val navigationHeight = 24
+        val bounds = DockedBounds.fit(360, 738 - navigationHeight, 1f)
+        assertEquals(InsetsSpec(482, 482, 0, 482, 360, 714),
+            ImeInsetsCalculator.compute(738, 0, bounds.top, bounds.width, bounds.height, docked = true))
         assertEquals(InsetsSpec(321, 321, 224, 81, 680, 321),
             ImeInsetsCalculator.compute(321, 224, 81, 456, 240))
         assertEquals(InsetsSpec(738, 738, 0, 0, 0, 0),

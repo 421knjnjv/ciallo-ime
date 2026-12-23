@@ -30,6 +30,9 @@ internal class FloatingWindowController(
         root.panelSizeProvider = FloatingRootLayout.PanelSizeProvider { viewportWidth, viewportHeight ->
             if (docked) {
                 val bounds = DockedBounds.fit(viewportWidth, viewportHeight, density)
+                if (panel.paddingBottom != bounds.bottomPadding) {
+                    panel.setPadding(panel.paddingLeft, panel.paddingTop, panel.paddingRight, bounds.bottomPadding)
+                }
                 panel.translationX = 0f
                 panel.translationY = bounds.top.toFloat()
                 return@PanelSizeProvider bounds.width to bounds.height
