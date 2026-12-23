@@ -24,7 +24,6 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     var keyListener: KeyListener? = null
-    var fitLabels: Boolean = false
 
     var shiftLocked: Boolean = false
         set(value) {
@@ -44,7 +43,7 @@ class KeyboardView @JvmOverloads constructor(
     private val keyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
     private val specialKeyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE5E7EB.toInt() }
     private val pressedKeyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFBFD4FF.toInt() }
-    private val shiftActiveBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF93C5FD.toInt() }
+    private val activeKeyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF93C5FD.toInt() }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
@@ -72,8 +71,8 @@ class KeyboardView @JvmOverloads constructor(
             invalidate()
         }
     private val cornerRadius = 6f * density
-    private val rowGap = 5f * density
-    private val keyGap = 3f * density
+    private val rowGap = 4f * density
+    private val keyGap = 4f * density
 
     private var pressedKey: LaidOutKey? = null
     private var activePointerId = -1
@@ -115,11 +114,11 @@ class KeyboardView @JvmOverloads constructor(
         laidOutKeys.clear()
         if (width <= 0 || height <= 0) return
         val rowCount = rows.size
-        val totalGap = rowGap * (rowCount - 1)
-        val rowHeight = ((height - totalGap) / rowCount).coerceAtLeast(1f)
+        val rowHeight = height.toFloat() / rowCount
+        val verticalInset = min(rowGap / 2f, rowHeight / 4f)
         rows.forEachIndexed { rowIndex, row ->
-            val top = rowIndex * (rowHeight + rowGap)
-            val bottom = min(top + rowHeight, height.toFloat())
+            val top = rowIndex * rowHeight
+            val bottom = (rowIndex + 1) * rowHeight
             val units = row.keys.sumOf { it.weight.toDouble() }.toFloat() + 2 * row.sideInsetUnits
             val unitWidth = width / units
             val sideInset = row.sideInsetUnits * unitWidth
@@ -129,9 +128,9 @@ class KeyboardView @JvmOverloads constructor(
                 val slotRight = left + key.weight * unitWidth
                 val keyRect = RectF(
                     slotLeft + keyGap / 2f,
-                    top,
+                    top + verticalInset,
                     slotRight - keyGap / 2f,
-                    bottom,
+                    bottom - verticalInset,
                 )
                 laidOutKeys += LaidOutKey(key, RectF(slotLeft, top, slotRight, bottom), keyRect)
                 left = slotRight
@@ -148,7 +147,8 @@ class KeyboardView @JvmOverloads constructor(
             val isSpecial = lk.spec.type != KeyType.CHAR
             val bgPaint = when {
                 lk === pressedKey -> pressedKeyBgPaint
-                lk.spec.type == KeyType.SHIFT && shiftLocked -> shiftActiveBgPaint
+                lk.spec.type == KeyType.SHIFT && shiftLocked -> activeKeyBgPaint
+                lk.spec.type == KeyType.LANGUAGE && english -> activeKeyBgPaint
                 isSpecial -> specialKeyBgPaint
                 else -> keyBgPaint
             }
@@ -157,7 +157,6 @@ class KeyboardView @JvmOverloads constructor(
 
             val label = when {
                 lk.spec.type == KeyType.SPACE && rows !== KeyboardLayout.rows -> if (english) "English" else "拼音"
-                lk.spec.type == KeyType.LANGUAGE -> if (english) "英" else "中"
                 lk.spec.output == "，" && (english || shiftLocked) -> ","
                 lk.spec.output == "。" && (english || shiftLocked) -> "."
                 lk.spec.output.singleOrNull()?.let { it in 'a'..'z' } == true ->
@@ -165,14 +164,16 @@ class KeyboardView @JvmOverloads constructor(
                 else -> lk.spec.label
             }
             val lines = label.split('\n')
-            textPaint.textSize = if (lines.size > 1) size * 0.68f else size
-            if (fitLabels) {
-                val maxWidth = (lk.rect.width() - 2 * density).coerceAtLeast(0f)
-                val labelWidth = lines.maxOf { textPaint.measureText(it) }
-                val labelHeight = textPaint.fontSpacing * lines.size
-                val scale = minOf(1f, maxWidth / labelWidth, lk.rect.height() / labelHeight)
-                textPaint.textSize *= scale
+            textPaint.textSize = when {
+                lines.size > 1 -> size * 0.68f
+                label.length > 1 -> min(size, 15f * scaledDensity)
+                else -> size
             }
+            val maxWidth = (lk.rect.width() - 2 * density).coerceAtLeast(0f)
+            val labelWidth = lines.maxOf { textPaint.measureText(it) }
+            val labelHeight = textPaint.fontSpacing * lines.size
+            val scale = minOf(1f, maxWidth / labelWidth, lk.rect.height() / labelHeight)
+            textPaint.textSize *= scale
             val fm = textPaint.fontMetrics
             val lineHeight = fm.descent - fm.ascent
             val baseline = lk.rect.centerY() - (fm.ascent + fm.descent + (lines.size - 1) * lineHeight) / 2f

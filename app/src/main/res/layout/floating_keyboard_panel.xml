@@ -14,40 +14,45 @@
         android:layout_width="match_parent"
         android:layout_height="32dp" />
 
-    <!-- 常驻工具栏：固定三个入口 -->
-    <LinearLayout
-        android:id="@+id/toolbar"
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:orientation="horizontal">
+        android:layout_height="44dp">
 
-        <TextView
-            android:id="@+id/toolbar_clipboard"
-            style="@style/ToolbarButton"
-            android:text="@string/toolbar_clipboard" />
-
-        <TextView
-            android:id="@+id/toolbar_one_hand"
-            style="@style/ToolbarButton"
-            android:text="@string/toolbar_one_hand" />
-
-        <TextView
-            android:id="@+id/toolbar_emoji"
-            style="@style/ToolbarButton"
-            android:text="@string/toolbar_emoji" />
-    </LinearLayout>
-
-    <HorizontalScrollView
-        android:id="@+id/candidate_scroll"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:background="@color/panel_candidate_bg">
         <LinearLayout
-            android:id="@+id/candidate_bar"
-            android:layout_width="wrap_content"
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="horizontal" />
-    </HorizontalScrollView>
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/toolbar_clipboard"
+                style="@style/ToolbarButton"
+                android:text="@string/toolbar_clipboard" />
+
+            <TextView
+                android:id="@+id/toolbar_one_hand"
+                style="@style/ToolbarButton"
+                android:text="@string/toolbar_one_hand" />
+
+            <TextView
+                android:id="@+id/toolbar_emoji"
+                style="@style/ToolbarButton"
+                android:text="@string/toolbar_emoji" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:id="@+id/candidate_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/panel_candidate_bg"
+            android:visibility="gone">
+            <LinearLayout
+                android:id="@+id/candidate_bar"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+    </FrameLayout>
 
     <FrameLayout
         android:id="@+id/keyboard_body"

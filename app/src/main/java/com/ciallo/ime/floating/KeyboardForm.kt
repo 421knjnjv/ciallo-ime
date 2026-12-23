@@ -18,7 +18,10 @@ internal data class DockedBounds(val left: Int, val top: Int, val width: Int, va
     companion object {
         fun fit(width: Int, height: Int, density: Float, oneHand: Boolean): DockedBounds {
             val panelWidth = if (oneHand) (width * 0.75f).roundToInt() else width
-            val panelHeight = minOf((height * 0.44f).roundToInt(), (320 * density).roundToInt())
+            // 横屏保留四排按键所需的高度，长屏则限制键盘继续增高。
+            val panelHeight = (height * 0.40f).roundToInt()
+                .coerceIn((164 * density).roundToInt(), (288 * density).roundToInt())
+                .coerceAtMost(height)
             return DockedBounds(width - panelWidth, height - panelHeight, panelWidth, panelHeight)
         }
     }

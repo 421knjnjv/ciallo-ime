@@ -50,7 +50,7 @@ object KeyboardLayout {
             KeySpec(label = "中/英", type = KeyType.LANGUAGE, weight = 1.25f),
             KeySpec(label = "空格", type = KeyType.SPACE, weight = 4f, output = " "),
             KeySpec(label = "。", type = KeyType.CHAR, weight = 1f, output = "。"),
-            KeySpec(label = "↵", type = KeyType.ENTER, weight = 1.5f),
+            KeySpec(label = "换行", type = KeyType.ENTER, weight = 1.5f),
         ),
     )
 

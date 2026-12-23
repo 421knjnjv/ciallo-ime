@@ -95,6 +95,7 @@ class FloatingImeService : InputMethodService() {
     private val expectedSelections = ArrayDeque<Int>()
     private var placementGeneration = 0
     private var wasHidden = true
+    private var dockedOneHand = false
 
     override fun onCreate() {
         super.onCreate()
@@ -136,7 +137,7 @@ class FloatingImeService : InputMethodService() {
                     EnglishSuggestions(records("english-frequencies.txt"), records("english-predictions.tsv"))
                 }.getOrNull()
             }
-            updateCandidates()
+            renderCandidates(resetScroll = false)
         }
         serviceScope.launch {
             engine = withContext(Dispatchers.IO) {
@@ -149,7 +150,7 @@ class FloatingImeService : InputMethodService() {
                     )
                 }.getOrNull()
             }
-            updateCandidates()
+            renderCandidates(resetScroll = false)
         }
     }
 
@@ -184,6 +185,7 @@ class FloatingImeService : InputMethodService() {
             panel = panel,
             density = resources.displayMetrics.density,
             form = form,
+            initialDockedOneHand = dockedOneHand,
             onInsetsDirty = { root.requestLayout() },
         )
         rootView = root
@@ -253,16 +255,11 @@ class FloatingImeService : InputMethodService() {
         val oneHand = panel.findViewById<TextView>(R.id.toolbar_one_hand)
         oneHandButton = oneHand
         updateOneHandLabel(controller.mode)
-        if (controller.form == KeyboardForm.PHONE_DOCKED) {
-            for (id in listOf(R.id.toolbar_clipboard, R.id.toolbar_one_hand, R.id.toolbar_emoji)) {
-                panel.findViewById<TextView>(id).apply {
-                    maxLines = 1
-                    setAutoSizeTextTypeUniformWithConfiguration(8, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                }
-            }
-        }
         oneHand.setOnClickListener {
             val newMode = controller.toggleOneHand()
+            if (controller.form == KeyboardForm.PHONE_DOCKED) {
+                dockedOneHand = newMode == WindowMode.ONE_HAND
+            }
             updateOneHandLabel(newMode)
             savePlacement()
         }
@@ -279,7 +276,6 @@ class FloatingImeService : InputMethodService() {
     private fun setupKeyboard(panel: View) {
         val keyboard = panel.findViewById<KeyboardView>(R.id.keyboard_view)
         keyboardView = keyboard
-        keyboard.fitLabels = controller?.form == KeyboardForm.PHONE_DOCKED
         keyboard.keyListener = object : KeyboardView.KeyListener {
             override fun onKeyPressed(key: KeySpec) {
                 handleKey(key)
@@ -341,10 +337,8 @@ class FloatingImeService : InputMethodService() {
             }
             KeyType.BACKSPACE -> {
                 if (code.isNotEmpty()) code = code.dropLast(1)
-                else {
-                    previous = ""
-                    deleteBackward()
-                }
+                else deleteBackward()
+                if (code.isEmpty()) previous = ""
             }
             KeyType.ENTER -> {
                 if (code.isNotEmpty() && !englishComposition) finishCode(raw = true)
@@ -472,7 +466,7 @@ class FloatingImeService : InputMethodService() {
             rimeCandidates = results.groupBy { it.text }.mapValues { (_, options) ->
                 options.minBy { it.remaining.length }
             }
-            renderCandidates()
+            renderCandidates(resetScroll = false)
         }
     }
 
@@ -563,16 +557,19 @@ class FloatingImeService : InputMethodService() {
             }
         }
         displayed.drop(offlineFirst).forEach(::offline)
+
+        val hasCandidates = bar.childCount > 0
+        scroll.visibility = if (hasCandidates) View.VISIBLE else View.GONE
+        panel.findViewById<View>(R.id.toolbar).visibility = if (hasCandidates) View.GONE else View.VISIBLE
     }
 
     private fun addCandidate(bar: LinearLayout, label: String, action: () -> Unit) {
         bar.addView(TextView(this).apply {
             text = label
             textSize = 17f
-            if (controller?.form == KeyboardForm.PHONE_DOCKED) {
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }
+            maxLines = 1
+            minWidth = dp(48)
+            setBackgroundResource(android.R.drawable.list_selector_background)
             gravity = android.view.Gravity.CENTER
             setPadding(dp(10), 0, dp(10), 0)
             setOnClickListener { action() }

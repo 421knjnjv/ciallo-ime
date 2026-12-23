@@ -1,7 +1,6 @@
 package com.ciallo.ime.floating
 
 import android.view.View
-import com.ciallo.ime.R
 
 /**
  * 把纯逻辑的 [PlacementController] 绑定到透明根布局与悬浮键盘面板：
@@ -13,11 +12,12 @@ internal class FloatingWindowController(
     private val panel: View,
     private val density: Float,
     val form: KeyboardForm,
+    initialDockedOneHand: Boolean,
     private val onInsetsDirty: () -> Unit,
 ) {
     private val placement = PlacementController(density)
     private val docked = form == KeyboardForm.PHONE_DOCKED
-    private var dockedOneHand = false
+    private var dockedOneHand = initialDockedOneHand
 
     val isLayoutReady: Boolean
         get() = if (docked) panel.isLaidOut else
@@ -32,9 +32,6 @@ internal class FloatingWindowController(
                 val bounds = DockedBounds.fit(viewportWidth, viewportHeight, density, dockedOneHand)
                 panel.translationX = bounds.left.toFloat()
                 panel.translationY = bounds.top.toFloat()
-                val barHeight = minOf((44 * density).toInt(), bounds.height / 5)
-                panel.findViewById<View>(R.id.toolbar).layoutParams.height = barHeight
-                panel.findViewById<View>(R.id.candidate_scroll).layoutParams.height = barHeight
                 return@PanelSizeProvider bounds.width to bounds.height
             }
             placement.setViewport(viewportWidth, viewportHeight)

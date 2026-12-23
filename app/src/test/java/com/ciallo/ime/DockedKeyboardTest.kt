@@ -16,10 +16,10 @@ class DockedKeyboardTest {
     }
 
     @Test fun fitsBottomAndRightWithinUsableViewport() {
-        assertEquals(DockedBounds(0, 400, 360, 314), DockedBounds.fit(360, 714, 1f, false))
-        assertEquals(DockedBounds(90, 400, 270, 314), DockedBounds.fit(360, 714, 1f, true))
-        assertEquals(DockedBounds(0, 180, 680, 141), DockedBounds.fit(680, 321, 1f, false))
-        assertEquals(DockedBounds(0, 630, 360, 320), DockedBounds.fit(360, 950, 1f, false))
+        assertEquals(DockedBounds(0, 428, 360, 286), DockedBounds.fit(360, 714, 1f, false))
+        assertEquals(DockedBounds(90, 428, 270, 286), DockedBounds.fit(360, 714, 1f, true))
+        assertEquals(DockedBounds(0, 157, 680, 164), DockedBounds.fit(680, 321, 1f, false))
+        assertEquals(DockedBounds(0, 662, 360, 288), DockedBounds.fit(360, 950, 1f, false))
     }
 
     @Test fun dockedInsetsReserveHeightAndLimitTouchToActualPanel() {
