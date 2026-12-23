@@ -48,13 +48,16 @@ data class PlacementConfig(
     val defaultPlacement: PlacementSnapshot = PlacementSnapshot.default(),
 ) {
     companion object {
+        private const val PHONE_LANDSCAPE_CHROME_HEIGHT_DP =
+            PHONE_LANDSCAPE_DRAG_HEIGHT_DP + TOP_BAR_HEIGHT_DP + PHONE_LANDSCAPE_RESIZE_HEIGHT_DP
+
         internal val phoneLandscape = PlacementConfig(
             normalWidthFraction = 0.67f,
             edgeMarginDp = 0f,
-            minHeightDp = (32 + TOP_BAR_HEIGHT_DP + KEY_ROW_COUNT * 40 + 48).toFloat(),
+            minHeightDp = (PHONE_LANDSCAPE_CHROME_HEIGHT_DP + KEY_ROW_COUNT * 34).toFloat(),
             defaultPlacement = PlacementSnapshot.default().copy(
                 normalWidthDp = 0f, // 0 表示按可用宽度比例计算。
-                normalHeightDp = (32 + TOP_BAR_HEIGHT_DP + KEY_ROW_COUNT * 44 + 48).toFloat(),
+                normalHeightDp = (PHONE_LANDSCAPE_CHROME_HEIGHT_DP + KEY_ROW_COUNT * 38).toFloat(),
                 normalPosX = 1f,
             ),
         )

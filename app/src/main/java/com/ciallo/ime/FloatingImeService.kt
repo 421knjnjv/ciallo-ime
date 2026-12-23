@@ -12,8 +12,8 @@ import android.widget.TextView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
-import android.text.InputType
 import android.icu.text.BreakIterator
+import android.text.InputType
 import android.graphics.drawable.GradientDrawable
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -21,6 +21,7 @@ import com.ciallo.ime.data.ClipboardHistory
 import com.ciallo.ime.data.ImePreferences
 import com.ciallo.ime.data.PersonalPhraseStore
 import com.ciallo.ime.data.imePreferences
+import com.ciallo.ime.input.EditorInputPolicy
 import com.ciallo.ime.input.EnglishSuggestions
 import com.ciallo.ime.input.OnlineSuggestions
 import com.ciallo.ime.input.PinyinEngine
@@ -33,6 +34,8 @@ import com.ciallo.ime.floating.FloatingRootLayout
 import com.ciallo.ime.floating.FloatingWindowController
 import com.ciallo.ime.floating.ImeInsetsController
 import com.ciallo.ime.floating.KeyboardForm
+import com.ciallo.ime.floating.PHONE_LANDSCAPE_DRAG_HEIGHT_DP
+import com.ciallo.ime.floating.PHONE_LANDSCAPE_RESIZE_HEIGHT_DP
 import com.ciallo.ime.floating.WindowMode
 import com.ciallo.ime.keyboard.KeyboardLayout
 import com.ciallo.ime.keyboard.KeyboardView
@@ -65,9 +68,9 @@ class FloatingImeService : InputMethodService() {
     private var caps = false
     private var english = false
     private var active = false
-    private var sensitive = true
-    private var direct = false
-    private var noSuggestions = false
+    private var editorPolicy = EditorInputPolicy(sensitive = true)
+    private val sensitive: Boolean get() = editorPolicy.sensitive
+    private val direct: Boolean get() = editorPolicy.direct
     private var rows = KeyboardLayout.rows
     private var code = ""
     private var previous = ""
@@ -211,6 +214,12 @@ class FloatingImeService : InputMethodService() {
             panel.findViewById<View>(R.id.drag_handle).visibility = View.GONE
             panel.findViewById<View>(R.id.resize_handle).visibility = View.GONE
         } else {
+            if (form == KeyboardForm.PHONE_FLOATING) {
+                panel.findViewById<View>(R.id.drag_handle).layoutParams.height =
+                    dp(PHONE_LANDSCAPE_DRAG_HEIGHT_DP)
+                panel.findViewById<View>(R.id.resize_handle).layoutParams.height =
+                    dp(PHONE_LANDSCAPE_RESIZE_HEIGHT_DP)
+            }
             setupDragHandle(panel, controller)
             panel.findViewById<DragHandleView>(R.id.resize_handle).listener = object : DragHandleView.Listener {
                 override fun onDragStart() = Unit
@@ -278,7 +287,7 @@ class FloatingImeService : InputMethodService() {
     private fun setupKeyboard(panel: View) {
         val keyboard = panel.findViewById<KeyboardView>(R.id.keyboard_view)
         keyboardView = keyboard
-        keyboard.compactPortrait = controller?.form == KeyboardForm.PHONE_DOCKED
+        keyboard.form = controller?.form ?: KeyboardForm.TABLET_FLOATING
         keyboard.keyListener = object : KeyboardView.KeyListener {
             override fun onKeyPressed(key: KeySpec) {
                 handleKey(key)
@@ -327,12 +336,12 @@ class FloatingImeService : InputMethodService() {
         keyboardView?.english = english || direct
     }
 
-    private val pinyin: Boolean get() = !caps && !english && !direct
+    private val pinyin: Boolean get() = editorPolicy.usesPinyin(english, caps)
     private val englishComposition: Boolean
-        get() = english && !caps && !direct && !sensitive && !noSuggestions &&
+        get() = english && !caps && !direct && editorPolicy.allowsSuggestions &&
             preferences[ImePreferences.englishSuggestions] != false
 
-    private val canLearn: Boolean get() = !sensitive && preferences[ImePreferences.learning] != false
+    private val canLearn: Boolean get() = editorPolicy.allowsLearning && preferences[ImePreferences.learning] != false
 
     private fun handleKey(key: KeySpec) {
         if (!ready || !active || currentInputConnection == null) return
@@ -528,7 +537,7 @@ class FloatingImeService : InputMethodService() {
 
     private fun updateOnlineSuggestions() {
         val request = (code to englishComposition).takeIf {
-            active && (pinyin || englishComposition) && !sensitive && !noSuggestions &&
+            active && (pinyin || englishComposition) && editorPolicy.allowsSuggestions &&
                 preferences[ImePreferences.online] == true && code.length in 2..32
         }
         if (request == onlineRequest) return
@@ -805,25 +814,7 @@ class FloatingImeService : InputMethodService() {
         // 系统重建视图时同步重启原编辑器。其他编辑器生命周期仍按原逻辑清理。
         if (rebuildingForRotation && restarting) return
         clearEditor()
-        val type = info.inputType and InputType.TYPE_MASK_CLASS
-        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
-        noSuggestions = type == InputType.TYPE_CLASS_TEXT &&
-            info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
-        val privateField = when (type) {
-            InputType.TYPE_CLASS_TEXT -> variation in setOf(
-                InputType.TYPE_TEXT_VARIATION_PASSWORD,
-                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-            )
-            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            else -> false
-        }
-        sensitive = privateField || info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
-        direct = privateField || type != InputType.TYPE_CLASS_TEXT || variation in setOf(
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
-            InputType.TYPE_TEXT_VARIATION_URI,
-        )
+        editorPolicy = EditorInputPolicy.from(info)
         selectionStart = info.initialSelStart
         selectionEnd = info.initialSelEnd
     }

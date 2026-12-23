@@ -23,11 +23,13 @@ internal enum class KeyboardForm {
 
 internal const val TOP_BAR_HEIGHT_DP = 44
 internal const val KEY_ROW_COUNT = 4
+internal const val PHONE_LANDSCAPE_DRAG_HEIGHT_DP = 20
+internal const val PHONE_LANDSCAPE_RESIZE_HEIGHT_DP = 24
 
 internal data class DockedBounds(val top: Int, val width: Int, val height: Int) {
     companion object {
         fun fit(width: Int, height: Int, density: Float): DockedBounds {
-            val panelHeight = ((TOP_BAR_HEIGHT_DP + KEY_ROW_COUNT * 50) * density)
+            val panelHeight = ((TOP_BAR_HEIGHT_DP + KEY_ROW_COUNT * 43) * density)
                 .roundToInt().coerceAtMost(height)
             return DockedBounds(height - panelHeight, width, panelHeight)
         }

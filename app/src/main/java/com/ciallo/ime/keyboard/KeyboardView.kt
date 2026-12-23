@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.ciallo.ime.floating.KeyboardForm
 import kotlin.math.min
 
 /**
@@ -55,7 +56,7 @@ class KeyboardView @JvmOverloads constructor(
             invalidate()
         }
 
-    internal var compactPortrait = false
+    internal var form = KeyboardForm.TABLET_FLOATING
 
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -129,7 +130,7 @@ class KeyboardView @JvmOverloads constructor(
         val rowCount = rows.size
         val rowHeight = height.toFloat() / rowCount
         val verticalInset = min(rowGap / 2f, rowHeight / 4f)
-        val horizontalGap = if (compactPortrait) 3f * density else keyGap
+        val horizontalGap = if (form == KeyboardForm.PHONE_DOCKED) 2f * density else keyGap
         rows.forEachIndexed { rowIndex, row ->
             val top = rowIndex * rowHeight
             val bottom = (rowIndex + 1) * rowHeight
@@ -154,8 +155,9 @@ class KeyboardView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val maxTextSize = if (compactPortrait) 19f else 20f
-        val textSize = min(maxTextSize * scaledDensity, laidOutKeys.firstOrNull()?.rect?.height()?.times(0.42f) ?: 0f)
+        val maxTextSize = if (form == KeyboardForm.PHONE_DOCKED) 19f else 20f
+        val heightRatio = if (form == KeyboardForm.TABLET_FLOATING) 0.42f else 0.48f
+        val textSize = min(maxTextSize * scaledDensity, laidOutKeys.firstOrNull()?.rect?.height()?.times(heightRatio) ?: 0f)
         val size = textSize.coerceAtLeast(8f * scaledDensity)
 
         for (lk in laidOutKeys) {
