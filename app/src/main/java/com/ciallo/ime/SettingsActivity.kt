@@ -2,7 +2,9 @@ package com.ciallo.ime
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowInsets
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -14,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import com.ciallo.ime.data.ClipboardHistory
 import com.ciallo.ime.data.ImePreferences
 import com.ciallo.ime.data.PersonalPhraseStore
 import com.ciallo.ime.data.imePreferences
@@ -134,6 +137,21 @@ class SettingsActivity : Activity() {
                 status.text = "常用记录已清空"
             }
         }
+        addSwitch("保存剪贴板历史", ClipboardHistory.enabled)
+        container.addView(TextView(this).apply {
+            text = "默认开启。输入法使用期间最多在本机保存最近 10 条纯文本，重启后保留。密码等敏感输入框和系统标记的敏感剪贴板内容会被跳过。关闭开关会暂停保存，已有记录可单独清空。"
+        })
+        addButton("清空剪贴板历史") {
+            AlertDialog.Builder(this).setMessage("清空 Ciallo 保存的剪贴板历史？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("清空") { _, _ ->
+                    val timestamp = getSystemService(ClipboardManager::class.java).primaryClipDescription?.timestamp
+                    scope.launch {
+                        imePreferences.edit { ClipboardHistory.clear(it, timestamp) }
+                        status.text = "剪贴板历史已清空"
+                    }
+                }.show()
+        }
         addButton("清空系统剪贴板") {
             getSystemService(ClipboardManager::class.java).clearText()
             status.text = "已请求清空系统剪贴板"
@@ -153,7 +171,16 @@ class SettingsActivity : Activity() {
                         .setPositiveButton("关闭", null).show()
                 }.setNegativeButton("关闭", null).show()
         }
-        setContentView(ScrollView(this).apply { addView(container) })
+        setContentView(ScrollView(this).apply {
+            addView(container)
+            if (Build.VERSION.SDK_INT >= 35) {
+                setOnApplyWindowInsetsListener { view, insets ->
+                    val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                    insets
+                }
+            }
+        })
 
         scope.launch {
             val prefs = imePreferences.data.first()

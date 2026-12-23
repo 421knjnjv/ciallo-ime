@@ -7,7 +7,7 @@
     <string name="toolbar_emoji">表情</string>
     <string name="toolbar_one_hand_on_label">恢复全宽</string>
     <string name="settings_title">Ciallo 输入法</string>
-    <string name="settings_intro">悬浮输入法 · 1.1.0</string>
+    <string name="settings_intro">手机底部键盘 · 平板悬浮键盘</string>
     <string name="settings_enable_title">启用与切换</string>
     <string name="settings_enable_step1">1. 在系统中启用 Ciallo 输入法</string>
     <string name="settings_enable_step2">2. 选择当前输入法</string>

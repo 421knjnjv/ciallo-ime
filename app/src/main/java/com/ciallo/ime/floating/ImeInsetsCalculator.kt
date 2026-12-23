@@ -3,8 +3,7 @@ package com.ciallo.ime.floating
 /**
  * 由键盘面板在 IME 窗口坐标系中的矩形计算 Insets 参数（方案 3.2 第二、三步）。
  *
- * - contentTopInsets / visibleTopInsets 设为 IME 窗口底边（窗口高度），使目标应用
- *   得到的 IME 占位高度趋近于 0，不被顶起；
+ * - 底部键盘从面板顶边开始占位，悬浮键盘按窗口底边计算占位；
  * - 可触摸区域仅包含键盘面板当前所在矩形，其余透明区域触摸透传给宿主应用。
  */
 data class InsetsSpec(
@@ -23,14 +22,16 @@ object ImeInsetsCalculator {
         panelTop: Int,
         panelWidth: Int,
         panelHeight: Int,
+        docked: Boolean = false,
     ): InsetsSpec {
         val top = windowHeight.coerceAtLeast(0)
         if (panelWidth <= 0 || panelHeight <= 0) {
             return InsetsSpec(top, top, 0, 0, 0, 0)
         }
+        val occupiedTop = if (docked) panelTop.coerceIn(0, top) else top
         return InsetsSpec(
-            contentTop = top,
-            visibleTop = top,
+            contentTop = occupiedTop,
+            visibleTop = occupiedTop,
             regionLeft = panelLeft,
             regionTop = panelTop,
             regionRight = panelLeft + panelWidth,

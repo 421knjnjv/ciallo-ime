@@ -23,6 +23,8 @@ class FloatingRootLayout @JvmOverloads constructor(
         fun onPanelMeasure(viewportWidth: Int, viewportHeight: Int): Pair<Int, Int>?
     }
 
+    internal var keyboardForm = KeyboardForm.TABLET_FLOATING
+
     var panelSizeProvider: PanelSizeProvider? = null
 
     init {
@@ -38,10 +40,18 @@ class FloatingRootLayout @JvmOverloads constructor(
 
     @Suppress("DEPRECATION")
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
-        val left = insets.systemWindowInsetLeft
-        val top = insets.systemWindowInsetTop
-        val right = insets.systemWindowInsetRight
-        val bottom = insets.systemWindowInsetBottom
+        var left = insets.systemWindowInsetLeft
+        var top = insets.systemWindowInsetTop
+        var right = insets.systemWindowInsetRight
+        var bottom = insets.systemWindowInsetBottom
+        if (keyboardForm == KeyboardForm.PHONE_DOCKED && android.os.Build.VERSION.SDK_INT >= 28) {
+            insets.displayCutout?.let {
+                left = maxOf(left, it.safeInsetLeft)
+                top = maxOf(top, it.safeInsetTop)
+                right = maxOf(right, it.safeInsetRight)
+                bottom = maxOf(bottom, it.safeInsetBottom)
+            }
+        }
         if (paddingLeft != left || paddingTop != top || paddingRight != right || paddingBottom != bottom) {
             setPadding(left, top, right, bottom)
             requestLayout()

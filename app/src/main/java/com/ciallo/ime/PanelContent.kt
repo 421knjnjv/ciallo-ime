@@ -18,14 +18,6 @@ internal fun ClipboardManager.clearText() {
     else setPrimaryClip(ClipData.newPlainText("", ""))
 }
 
-internal fun ClipboardManager.visibleText(): String? {
-    val clip = primaryClip ?: return null
-    if (clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true ||
-        clip.description.extras?.getBoolean("android.content.extra.SENSITIVE") == true) return null
-    return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text }
-        .joinToString("\n").takeIf { it.isNotEmpty() }
-}
-
 internal class PanelContent(private val context: Context) {
     enum class Mode { KEYS, SYMBOLS, EMOJI, CLIPBOARD }
 
@@ -55,6 +47,10 @@ internal class PanelContent(private val context: Context) {
         category: String,
         recent: List<String>,
         sensitive: Boolean,
+        clipboardText: String?,
+        saveClipboardHistory: Boolean,
+        onClearClipboardHistory: () -> Unit,
+        onClearSystemClipboard: () -> Unit,
         onCategory: (String) -> Unit,
         onBack: () -> Unit,
         onInsert: (String) -> Unit,
@@ -64,28 +60,21 @@ internal class PanelContent(private val context: Context) {
         list.addView(top)
         top.addView(button("ABC", onBack))
         if (mode == Mode.CLIPBOARD) {
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
-            var text = if (sensitive) null else clipboard.visibleText()
-            val preview = TextView(context).apply {
-                this.text = when {
-                    sensitive -> "敏感输入，剪贴板已隐藏"
-                    text == null -> "剪贴板为空、无文本或内容已隐藏"
-                    else -> text?.take(300)
+            if (sensitive) {
+                list.addView(clipboardLabel("敏感输入，剪贴板已隐藏"))
+            } else {
+                list.addView(clipboardLabel("系统剪贴板"))
+                if (clipboardText != null) {
+                    list.addView(clipboardEntry(clipboardText, onInsert))
+                    list.addView(button("清空系统剪贴板", onClearSystemClipboard))
+                } else {
+                    list.addView(clipboardLabel("无可用文本"))
                 }
-                setPadding(context.dp(10), context.dp(8), context.dp(10), context.dp(8))
-                textSize = 16f
+                list.addView(clipboardLabel(if (saveClipboardHistory) "剪贴板历史" else "剪贴板历史 · 已暂停保存"))
+                if (recent.isEmpty()) list.addView(clipboardLabel("暂无历史"))
+                recent.forEach { list.addView(clipboardEntry(it, onInsert)) }
+                if (recent.isNotEmpty()) list.addView(button("清空剪贴板历史", onClearClipboardHistory))
             }
-            if (!sensitive) {
-                val paste = button("粘贴") { text?.let(onInsert) }.apply { isEnabled = text != null }
-                top.addView(paste)
-                top.addView(button("清空") {
-                    clipboard.clearText()
-                    text = null
-                    paste.isEnabled = false
-                    preview.text = "剪贴板已清空"
-                })
-            }
-            list.addView(preview)
         } else {
             val groups = if (mode == Mode.EMOJI) emoji else symbols
             val tabs = android.widget.HorizontalScrollView(context)
@@ -111,6 +100,26 @@ internal class PanelContent(private val context: Context) {
             }
         }
         return ScrollView(context).apply { addView(list) }
+    }
+
+    private fun clipboardLabel(label: String) = TextView(context).apply {
+        text = label
+        setPadding(context.dp(10), context.dp(6), context.dp(10), context.dp(6))
+    }
+
+    private fun clipboardEntry(value: String, onInsert: (String) -> Unit) = clipboardLabel(
+        if (value.length <= 180) value else value.take(180).trimEnd { it.isHighSurrogate() } + "…",
+    ).apply {
+        textSize = 16f
+        minHeight = context.dp(44)
+        maxLines = 3
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        val background = android.util.TypedValue()
+        if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, background, true)) {
+            setBackgroundResource(background.resourceId)
+        }
+        setOnClickListener { onInsert(value) }
     }
 
     private fun button(label: String, action: () -> Unit) = Button(context).apply {

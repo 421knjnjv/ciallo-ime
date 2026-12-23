@@ -1,5 +1,6 @@
 package com.ciallo.ime
 
+import android.content.ClipboardManager
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
@@ -15,6 +16,7 @@ import android.text.InputType
 import android.icu.text.BreakIterator
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import com.ciallo.ime.data.ClipboardHistory
 import com.ciallo.ime.data.ImePreferences
 import com.ciallo.ime.data.PersonalPhraseStore
 import com.ciallo.ime.data.imePreferences
@@ -29,6 +31,7 @@ import com.ciallo.ime.floating.DragHandleView
 import com.ciallo.ime.floating.FloatingRootLayout
 import com.ciallo.ime.floating.FloatingWindowController
 import com.ciallo.ime.floating.ImeInsetsController
+import com.ciallo.ime.floating.KeyboardForm
 import com.ciallo.ime.floating.PlacementSnapshot
 import com.ciallo.ime.floating.WindowMode
 import com.ciallo.ime.keyboard.KeyboardLayout
@@ -81,6 +84,12 @@ class FloatingImeService : InputMethodService() {
     private var mode = PanelContent.Mode.KEYS
     private var category = ""
     private var accessory: View? = null
+    private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
+    private var clipboardListening = false
+    private var currentClipboardText: String? = null
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (syncClipboard()) showPanel()
+    }
     private var selectionStart = -1
     private var selectionEnd = -1
     private val expectedSelections = ArrayDeque<Int>()
@@ -97,6 +106,8 @@ class FloatingImeService : InputMethodService() {
             caps = preferences[ImePreferences.caps] ?: false
             english = preferences[ImePreferences.english] ?: false
             ready = true
+            updateClipboardListener()
+            if (mode == PanelContent.Mode.CLIPBOARD) showPanel()
             updateKeyboard()
             var warmed: RimeEngine.Profile? = null
             imePreferences.data.collect {
@@ -104,7 +115,11 @@ class FloatingImeService : InputMethodService() {
                     finishCode(raw = true)
                     previous = ""
                 }
+                val clipboardChanged = it[ClipboardHistory.enabled] != preferences[ClipboardHistory.enabled] ||
+                    ClipboardHistory.read(it) != ClipboardHistory.read(preferences)
                 preferences = it
+                updateClipboardListener()
+                if (clipboardChanged && mode == PanelContent.Mode.CLIPBOARD) showPanel()
                 if (it[ImePreferences.learning] == false) previous = ""
                 val profile = rimeProfile()
                 if (profile != warmed) {
@@ -143,8 +158,7 @@ class FloatingImeService : InputMethodService() {
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
-        // 始终使用覆盖可用区域的 IME 窗口，悬浮面板在透明根布局内移动；
-        // 应用占位由 onComputeInsets 的 contentTopInsets / visibleTopInsets 消除。
+        // 共用完整 IME 视口，onComputeInsets 按面板形态报告占位。
         win.setLayout(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -154,7 +168,10 @@ class FloatingImeService : InputMethodService() {
     override fun onCreateInputView(): View {
         orientationKey = currentOrientationKey()
         // 根布局直接代码创建，避免 LayoutInflater 传入 null 根视图触发 InflateParams 警告。
-        val root = FloatingRootLayout(this)
+        val config = resources.configuration
+        val form = KeyboardForm.select(config.smallestScreenWidthDp, config.screenWidthDp)
+        val docked = form == KeyboardForm.PHONE_DOCKED
+        val root = FloatingRootLayout(this).apply { keyboardForm = form }
         root.layoutParams = android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -166,17 +183,28 @@ class FloatingImeService : InputMethodService() {
             root = root,
             panel = panel,
             density = resources.displayMetrics.density,
+            form = form,
             onInsetsDirty = { root.requestLayout() },
         )
         rootView = root
         panelView = panel
         this.controller = controller
 
-        setupDragHandle(panel, controller)
-        panel.findViewById<DragHandleView>(R.id.resize_handle).listener = object : DragHandleView.Listener {
-            override fun onDragStart() = Unit
-            override fun onDragBy(dx: Float, dy: Float) = controller.resizeBy(dx, dy)
-            override fun onDragEnd() = savePlacement()
+        if (docked) {
+            root.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            (panel.layoutParams as FrameLayout.LayoutParams).gravity = android.view.Gravity.TOP or
+                android.view.Gravity.START
+            panel.setBackgroundColor(getColor(R.color.panel_bg))
+            panel.elevation = 0f
+            panel.findViewById<View>(R.id.drag_handle).visibility = View.GONE
+            panel.findViewById<View>(R.id.resize_handle).visibility = View.GONE
+        } else {
+            setupDragHandle(panel, controller)
+            panel.findViewById<DragHandleView>(R.id.resize_handle).listener = object : DragHandleView.Listener {
+                override fun onDragStart() = Unit
+                override fun onDragBy(dx: Float, dy: Float) = controller.resizeBy(dx, dy)
+                override fun onDragEnd() = savePlacement()
+            }
         }
         setupToolbar(panel, controller)
         setupKeyboard(panel)
@@ -185,10 +213,12 @@ class FloatingImeService : InputMethodService() {
         updateCandidates()
         showPanel()
 
+        if (docked) return root
         // 先应用已加载的同方向快照，否则等待 DataStore 读取完成。
         val snapshot = loadedSnapshot
         if (snapshot != null && loadedOrientationKey == orientationKey) {
             controller.restore(snapshot)
+            updateOneHandLabel(controller.mode)
         } else {
             controller.restore(PlacementSnapshot.default())
             loadPlacement(orientationKey)
@@ -223,6 +253,14 @@ class FloatingImeService : InputMethodService() {
         val oneHand = panel.findViewById<TextView>(R.id.toolbar_one_hand)
         oneHandButton = oneHand
         updateOneHandLabel(controller.mode)
+        if (controller.form == KeyboardForm.PHONE_DOCKED) {
+            for (id in listOf(R.id.toolbar_clipboard, R.id.toolbar_one_hand, R.id.toolbar_emoji)) {
+                panel.findViewById<TextView>(id).apply {
+                    maxLines = 1
+                    setAutoSizeTextTypeUniformWithConfiguration(8, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                }
+            }
+        }
         oneHand.setOnClickListener {
             val newMode = controller.toggleOneHand()
             updateOneHandLabel(newMode)
@@ -241,6 +279,7 @@ class FloatingImeService : InputMethodService() {
     private fun setupKeyboard(panel: View) {
         val keyboard = panel.findViewById<KeyboardView>(R.id.keyboard_view)
         keyboardView = keyboard
+        keyboard.fitLabels = controller?.form == KeyboardForm.PHONE_DOCKED
         keyboard.keyListener = object : KeyboardView.KeyListener {
             override fun onKeyPressed(key: KeySpec) {
                 handleKey(key)
@@ -530,6 +569,10 @@ class FloatingImeService : InputMethodService() {
         bar.addView(TextView(this).apply {
             text = label
             textSize = 17f
+            if (controller?.form == KeyboardForm.PHONE_DOCKED) {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
             gravity = android.view.Gravity.CENTER
             setPadding(dp(10), 0, dp(10), 0)
             setOnClickListener { action() }
@@ -540,7 +583,45 @@ class FloatingImeService : InputMethodService() {
         if (!active) return
         mode = if (mode == next) PanelContent.Mode.KEYS else next
         category = initial
+        if (mode == PanelContent.Mode.CLIPBOARD) syncClipboard()
+        updateClipboardListener()
         showPanel()
+    }
+
+    private fun updateClipboardListener() {
+        val listen = active && !sensitive &&
+            ((ready && preferences[ClipboardHistory.enabled] != false) || mode == PanelContent.Mode.CLIPBOARD)
+        if (listen == clipboardListening) return
+        clipboardListening = listen
+        if (listen) clipboard.addPrimaryClipChangedListener(clipboardListener)
+        else clipboard.removePrimaryClipChangedListener(clipboardListener)
+    }
+
+    private fun syncClipboard(): Boolean {
+        if (!active || sensitive) return false
+        val panelOpen = mode == PanelContent.Mode.CLIPBOARD
+        if (!panelOpen && preferences[ClipboardHistory.enabled] == false) return false
+        val clip = clipboard.primaryClip
+        val text = clip?.let {
+            ClipboardHistory.plainText(
+                sensitiveEditor = sensitive,
+                flag = { key -> it.description.extras?.getBoolean(key) == true },
+                items = { (0 until it.itemCount).asSequence().map { index -> it.getItemAt(index).text } },
+            )
+        }
+        val changed = panelOpen && text != currentClipboardText
+        if (changed) currentClipboardText = text
+        if (clip != null && text != null) {
+            serviceScope.launch {
+                imePreferences.edit { ClipboardHistory.record(it, text, clip.description.timestamp) }
+            }
+        }
+        return changed
+    }
+
+    private fun clearClipboardHistory() {
+        val timestamp = clipboard.primaryClipDescription?.timestamp
+        serviceScope.launch { imePreferences.edit { ClipboardHistory.clear(it, timestamp) } }
     }
 
     private fun showPanel() {
@@ -548,16 +629,29 @@ class FloatingImeService : InputMethodService() {
         accessory?.let(body::removeView)
         accessory = null
         keyboardView?.visibility = if (mode == PanelContent.Mode.KEYS) View.VISIBLE else View.GONE
+        if (mode != PanelContent.Mode.CLIPBOARD) {
+            currentClipboardText = null
+            updateClipboardListener()
+        }
         if (mode == PanelContent.Mode.KEYS) return
         keyboardView?.cancelGesture()
         val selectedMode = mode
         val historyKey = if (mode == PanelContent.Mode.EMOJI) ImePreferences.emoji else ImePreferences.symbols
-        val recent = ImePreferences.history(preferences, historyKey)
+        val recent = if (mode == PanelContent.Mode.CLIPBOARD) ClipboardHistory.read(preferences)
+            else ImePreferences.history(preferences, historyKey)
         accessory = PanelContent(this).create(mode, category, recent, sensitive,
+            clipboardText = currentClipboardText,
+            saveClipboardHistory = preferences[ClipboardHistory.enabled] != false,
+            onClearClipboardHistory = ::clearClipboardHistory,
+            onClearSystemClipboard = {
+                clipboard.clearText()
+                currentClipboardText = null
+                showPanel()
+            },
             onCategory = { category = it; showPanel() },
             onBack = { mode = PanelContent.Mode.KEYS; showPanel() },
             onInsert = { text ->
-                if (active) {
+                if (active && (selectedMode != PanelContent.Mode.CLIPBOARD || !sensitive)) {
                     finishCode()
                     if (insert(text) && !sensitive && selectedMode != PanelContent.Mode.CLIPBOARD) {
                         serviceScope.launch { ImePreferences.remember(applicationContext, historyKey, text) }
@@ -628,19 +722,23 @@ class FloatingImeService : InputMethodService() {
         }
 
     private fun loadPlacement(key: String) {
+        if (controller?.form == KeyboardForm.PHONE_DOCKED) return
         val generation = ++placementGeneration
         serviceScope.launch {
             val snapshot = placementStore.load(key)
             if (key != orientationKey || generation != placementGeneration) return@launch
             loadedOrientationKey = key
             loadedSnapshot = snapshot
-            controller?.restore(snapshot)
+            controller?.takeIf { it.form == KeyboardForm.TABLET_FLOATING }?.let {
+                it.restore(snapshot)
+                updateOneHandLabel(it.mode)
+            }
         }
     }
 
     private fun savePlacement() {
         val c = controller
-        if (c == null || !c.isLayoutReady) return
+        if (c == null || c.form == KeyboardForm.PHONE_DOCKED || !c.isLayoutReady) return
         placementGeneration++
         val snapshot = c.currentSnapshot()
         val key = orientationKey
@@ -698,6 +796,7 @@ class FloatingImeService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         active = true
+        updateClipboardListener()
         val key = currentOrientationKey()
         if (key != orientationKey || wasHidden) {
             orientationKey = key
@@ -730,6 +829,8 @@ class FloatingImeService : InputMethodService() {
 
     private fun clearEditor() {
         active = false
+        updateClipboardListener()
+        currentClipboardText = null
         expectedSelections.clear()
         code = ""
         previous = ""

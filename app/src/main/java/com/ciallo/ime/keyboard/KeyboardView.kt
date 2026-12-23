@@ -24,6 +24,7 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     var keyListener: KeyListener? = null
+    var fitLabels: Boolean = false
 
     var shiftLocked: Boolean = false
         set(value) {
@@ -165,6 +166,13 @@ class KeyboardView @JvmOverloads constructor(
             }
             val lines = label.split('\n')
             textPaint.textSize = if (lines.size > 1) size * 0.68f else size
+            if (fitLabels) {
+                val maxWidth = (lk.rect.width() - 2 * density).coerceAtLeast(0f)
+                val labelWidth = lines.maxOf { textPaint.measureText(it) }
+                val labelHeight = textPaint.fontSpacing * lines.size
+                val scale = minOf(1f, maxWidth / labelWidth, lk.rect.height() / labelHeight)
+                textPaint.textSize *= scale
+            }
             val fm = textPaint.fontMetrics
             val lineHeight = fm.descent - fm.ascent
             val baseline = lk.rect.centerY() - (fm.ascent + fm.descent + (lines.size - 1) * lineHeight) / 2f
