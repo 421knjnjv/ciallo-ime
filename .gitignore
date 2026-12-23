@@ -1,0 +1,14 @@
+.gradle/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+*.keystore
+*.jks
+*.p12
+*.apk
+app/src/main/jniLibs/
+.rime-build/

@@ -1,0 +1,6 @@
+英文词频来源：Hermit Dave 的 FrequencyWords，基于 OPUS OpenSubtitles2018。
+https://github.com/hermitdave/FrequencyWords/tree/525f9b560de45753a5ea01069454e72e9aa541c6
+https://opus.nlpl.eu/OpenSubtitles.php
+原始数据：content/2018/en/en_50k.txt。
+english-frequencies.txt 仅保留 ASCII 小写字母词条及其原始频次和顺序，按 CC BY-SA 4.0 分发。
+https://creativecommons.org/licenses/by-sa/4.0/legalcode

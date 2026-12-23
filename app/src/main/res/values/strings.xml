@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ciallo 输入法</string>
+    <string name="subtype_zh">中文（拼音）</string>
+    <string name="toolbar_clipboard">剪贴板</string>
+    <string name="toolbar_one_hand">单手键盘</string>
+    <string name="toolbar_emoji">表情</string>
+    <string name="toolbar_one_hand_on_label">恢复全宽</string>
+    <string name="settings_title">Ciallo 输入法</string>
+    <string name="settings_intro">悬浮输入法 · 1.1.0</string>
+    <string name="settings_enable_title">启用与切换</string>
+    <string name="settings_enable_step1">1. 在系统中启用 Ciallo 输入法</string>
+    <string name="settings_enable_step2">2. 选择当前输入法</string>
+    <string name="settings_reset_title">键盘位置</string>
+    <string name="settings_reset_position">恢复默认窗口位置与模式</string>
+    <string name="settings_reset_done">已恢复默认位置</string>
+    <string name="resize_handle">拖动右下角调整窗口大小</string>
+    <string name="drag_handle">拖动键盘</string>
+    <string name="online_candidate">联网 · %1$s</string>
+</resources>

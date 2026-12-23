@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/keyboard_panel"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/panel_background"
+    android:clipToPadding="false"
+    android:elevation="8dp"
+    android:orientation="vertical">
+
+    <!-- 顶部拖动把手：整个视图为命中区 -->
+    <com.ciallo.ime.floating.DragHandleView
+        android:id="@+id/drag_handle"
+        android:layout_width="match_parent"
+        android:layout_height="32dp" />
+
+    <!-- 常驻工具栏：固定三个入口 -->
+    <LinearLayout
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/toolbar_clipboard"
+            style="@style/ToolbarButton"
+            android:text="@string/toolbar_clipboard" />
+
+        <TextView
+            android:id="@+id/toolbar_one_hand"
+            style="@style/ToolbarButton"
+            android:text="@string/toolbar_one_hand" />
+
+        <TextView
+            android:id="@+id/toolbar_emoji"
+            style="@style/ToolbarButton"
+            android:text="@string/toolbar_emoji" />
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:id="@+id/candidate_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="@color/panel_candidate_bg">
+        <LinearLayout
+            android:id="@+id/candidate_bar"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <FrameLayout
+        android:id="@+id/keyboard_body"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <com.ciallo.ime.keyboard.KeyboardView
+            android:id="@+id/keyboard_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/panel_keyboard_bg" />
+    </FrameLayout>
+
+    <com.ciallo.ime.floating.DragHandleView
+        android:id="@+id/resize_handle"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="end"
+        android:contentDescription="@string/resize_handle" />
+</LinearLayout>
