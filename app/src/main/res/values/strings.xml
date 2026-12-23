@@ -17,4 +17,7 @@
     <string name="resize_handle">拖动右下角调整窗口大小</string>
     <string name="drag_handle">拖动键盘</string>
     <string name="online_candidate">联网 · %1$s</string>
+    <string name="settings_keyboard">键盘外观</string>
+    <string name="settings_transparent_keyboard">透明键盘</string>
+    <string name="settings_transparent_keyboard_summary">默认开启。横屏悬浮时，面板和键帽半透明，文字保持清晰。关闭后恢复不透明。手机竖屏底部键盘始终不透明。</string>
 </resources>

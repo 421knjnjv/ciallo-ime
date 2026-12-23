@@ -98,6 +98,12 @@ class SettingsActivity : Activity() {
             }
         }
 
+        addTitle(getString(R.string.settings_keyboard))
+        addSwitch(getString(R.string.settings_transparent_keyboard), ImePreferences.transparentKeyboard)
+        container.addView(TextView(this).apply {
+            setText(R.string.settings_transparent_keyboard_summary)
+        })
+
         addTitle("拼音")
         PinyinEngine.fuzzyPairs.forEachIndexed { index, (left, right) ->
             addSwitch("$left ↔ $right", ImePreferences.fuzzy[index])

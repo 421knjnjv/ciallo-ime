@@ -13,6 +13,7 @@ import org.json.JSONObject
 val Context.imePreferences by preferencesDataStore("ime_preferences")
 
 object ImePreferences {
+    val transparentKeyboard = booleanPreferencesKey("transparent_keyboard")
     val caps = booleanPreferencesKey("caps")
     val english = booleanPreferencesKey("english")
     val englishSuggestions = booleanPreferencesKey("english_suggestions")

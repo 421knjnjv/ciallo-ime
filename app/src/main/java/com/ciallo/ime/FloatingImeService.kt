@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
 import android.text.InputType
 import android.icu.text.BreakIterator
+import android.graphics.drawable.GradientDrawable
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import com.ciallo.ime.data.ClipboardHistory
@@ -32,7 +33,6 @@ import com.ciallo.ime.floating.FloatingRootLayout
 import com.ciallo.ime.floating.FloatingWindowController
 import com.ciallo.ime.floating.ImeInsetsController
 import com.ciallo.ime.floating.KeyboardForm
-import com.ciallo.ime.floating.PlacementSnapshot
 import com.ciallo.ime.floating.WindowMode
 import com.ciallo.ime.keyboard.KeyboardLayout
 import com.ciallo.ime.keyboard.KeyboardView
@@ -51,15 +51,15 @@ class FloatingImeService : InputMethodService() {
     private var rootView: FloatingRootLayout? = null
     private var panelView: View? = null
     private var keyboardView: KeyboardView? = null
+    private var candidateScroll: HorizontalScrollView? = null
     private var oneHandButton: TextView? = null
     private var controller: FloatingWindowController? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var placementStore: WindowPlacementStore
 
-    private var orientationKey: String = ORIENTATION_LAND
-    private var loadedOrientationKey: String? = null
-    private var loadedSnapshot: PlacementSnapshot? = null
+    private var placementKey = ORIENTATION_LAND
+    private var landscape = false
     private var preferences = emptyPreferences()
     private var ready = false
     private var caps = false
@@ -95,12 +95,11 @@ class FloatingImeService : InputMethodService() {
     private val expectedSelections = ArrayDeque<Int>()
     private var placementGeneration = 0
     private var wasHidden = true
-    private var dockedOneHand = false
+    private var rebuildingForRotation = false
 
     override fun onCreate() {
         super.onCreate()
         placementStore = WindowPlacementStore(applicationContext)
-        orientationKey = currentOrientationKey()
         personal = PersonalPhraseStore(applicationContext)
         serviceScope.launch {
             preferences = imePreferences.data.first()
@@ -110,6 +109,7 @@ class FloatingImeService : InputMethodService() {
             updateClipboardListener()
             if (mode == PanelContent.Mode.CLIPBOARD) showPanel()
             updateKeyboard()
+            updateKeyboardAppearance()
             var warmed: RimeEngine.Profile? = null
             imePreferences.data.collect {
                 if (englishComposition && it[ImePreferences.englishSuggestions] == false) {
@@ -118,7 +118,9 @@ class FloatingImeService : InputMethodService() {
                 }
                 val clipboardChanged = it[ClipboardHistory.enabled] != preferences[ClipboardHistory.enabled] ||
                     ClipboardHistory.read(it) != ClipboardHistory.read(preferences)
+                val appearanceChanged = it[ImePreferences.transparentKeyboard] != preferences[ImePreferences.transparentKeyboard]
                 preferences = it
+                if (appearanceChanged) updateKeyboardAppearance()
                 updateClipboardListener()
                 if (clipboardChanged && mode == PanelContent.Mode.CLIPBOARD) showPanel()
                 if (it[ImePreferences.learning] == false) previous = ""
@@ -167,12 +169,22 @@ class FloatingImeService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        orientationKey = currentOrientationKey()
         // 根布局直接代码创建，避免 LayoutInflater 传入 null 根视图触发 InflateParams 警告。
         val config = resources.configuration
-        val form = KeyboardForm.select(config.smallestScreenWidthDp, config.screenWidthDp)
-        val docked = form == KeyboardForm.PHONE_DOCKED
-        val root = FloatingRootLayout(this).apply { keyboardForm = form }
+        landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val form = KeyboardForm.select(
+            config.smallestScreenWidthDp, minOf(config.screenWidthDp, config.screenHeightDp), landscape,
+        )
+        val docked = !form.allowsOneHand
+        placementKey = when {
+            form == KeyboardForm.PHONE_FLOATING -> "phone_land"
+            landscape -> ORIENTATION_LAND
+            else -> ORIENTATION_PORT
+        }
+        val root = FloatingRootLayout(this).apply {
+            keyboardForm = form
+            if (form != KeyboardForm.TABLET_FLOATING) layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
         root.layoutParams = android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -185,18 +197,16 @@ class FloatingImeService : InputMethodService() {
             panel = panel,
             density = resources.displayMetrics.density,
             form = form,
-            initialDockedOneHand = dockedOneHand,
             onInsetsDirty = { root.requestLayout() },
         )
         rootView = root
         panelView = panel
+        candidateScroll = panel.findViewById(R.id.candidate_scroll)
         this.controller = controller
 
         if (docked) {
-            root.layoutDirection = View.LAYOUT_DIRECTION_LTR
             (panel.layoutParams as FrameLayout.LayoutParams).gravity = android.view.Gravity.TOP or
                 android.view.Gravity.START
-            panel.setBackgroundColor(getColor(R.color.panel_bg))
             panel.elevation = 0f
             panel.findViewById<View>(R.id.drag_handle).visibility = View.GONE
             panel.findViewById<View>(R.id.resize_handle).visibility = View.GONE
@@ -205,26 +215,18 @@ class FloatingImeService : InputMethodService() {
             panel.findViewById<DragHandleView>(R.id.resize_handle).listener = object : DragHandleView.Listener {
                 override fun onDragStart() = Unit
                 override fun onDragBy(dx: Float, dy: Float) = controller.resizeBy(dx, dy)
-                override fun onDragEnd() = savePlacement()
+                override fun onDragEnd() = savePlacement(controller)
             }
         }
         setupToolbar(panel, controller)
         setupKeyboard(panel)
         accessory = null
         updateKeyboard()
-        updateCandidates()
+        updateKeyboardAppearance()
+        if (rebuildingForRotation) renderCandidates(resetScroll = false) else updateCandidates()
         showPanel()
 
-        if (docked) return root
-        // 先应用已加载的同方向快照，否则等待 DataStore 读取完成。
-        val snapshot = loadedSnapshot
-        if (snapshot != null && loadedOrientationKey == orientationKey) {
-            controller.restore(snapshot)
-            updateOneHandLabel(controller.mode)
-        } else {
-            controller.restore(PlacementSnapshot.default())
-            loadPlacement(orientationKey)
-        }
+        loadPlacement()
         return root
     }
 
@@ -240,7 +242,7 @@ class FloatingImeService : InputMethodService() {
             }
 
             override fun onDragEnd() {
-                savePlacement()
+                savePlacement(controller)
             }
         }
     }
@@ -254,14 +256,14 @@ class FloatingImeService : InputMethodService() {
         }
         val oneHand = panel.findViewById<TextView>(R.id.toolbar_one_hand)
         oneHandButton = oneHand
+        if (!controller.form.allowsOneHand) {
+            oneHand.visibility = View.GONE
+            return
+        }
         updateOneHandLabel(controller.mode)
         oneHand.setOnClickListener {
-            val newMode = controller.toggleOneHand()
-            if (controller.form == KeyboardForm.PHONE_DOCKED) {
-                dockedOneHand = newMode == WindowMode.ONE_HAND
-            }
-            updateOneHandLabel(newMode)
-            savePlacement()
+            updateOneHandLabel(controller.toggleOneHand())
+            savePlacement(controller)
         }
     }
 
@@ -276,10 +278,32 @@ class FloatingImeService : InputMethodService() {
     private fun setupKeyboard(panel: View) {
         val keyboard = panel.findViewById<KeyboardView>(R.id.keyboard_view)
         keyboardView = keyboard
+        keyboard.compactPortrait = controller?.form == KeyboardForm.PHONE_DOCKED
         keyboard.keyListener = object : KeyboardView.KeyListener {
             override fun onKeyPressed(key: KeySpec) {
                 handleKey(key)
             }
+        }
+    }
+
+    private fun updateKeyboardAppearance() {
+        val panel = panelView ?: return
+        val docked = controller?.form == KeyboardForm.PHONE_DOCKED
+        val transparent = landscape && !docked && preferences[ImePreferences.transparentKeyboard] != false
+        val background = getColor(R.color.panel_bg)
+        if (docked) {
+            panel.setBackgroundColor(background)
+        } else {
+            (panel.background.mutate() as GradientDrawable).setColor(
+                if (transparent) (background and 0x00FFFFFF) or 0x99000000.toInt() else background,
+            )
+        }
+        candidateScroll?.setBackgroundColor(
+            if (transparent) 0x33FFFFFF else getColor(R.color.panel_candidate_bg),
+        )
+        keyboardView?.apply {
+            setBackgroundColor(if (transparent) 0x26E5E7EB else getColor(R.color.panel_keyboard_bg))
+            translucentKeys = transparent
         }
     }
 
@@ -523,7 +547,7 @@ class FloatingImeService : InputMethodService() {
         candidates = computeCandidates()
         val panel = panelView ?: return
         val bar = panel.findViewById<LinearLayout>(R.id.candidate_bar)
-        val scroll = panel.findViewById<HorizontalScrollView>(R.id.candidate_scroll)
+        val scroll = candidateScroll ?: return
         bar.removeAllViews()
         if (resetScroll) scroll.scrollTo(0, 0)
         val spelling = code
@@ -558,14 +582,16 @@ class FloatingImeService : InputMethodService() {
         }
         displayed.drop(offlineFirst).forEach(::offline)
 
-        val hasCandidates = bar.childCount > 0
-        scroll.visibility = if (hasCandidates) View.VISIBLE else View.GONE
-        panel.findViewById<View>(R.id.toolbar).visibility = if (hasCandidates) View.GONE else View.VISIBLE
+        val topBar = KeyboardTopBar.forContent(bar.childCount)
+        scroll.visibility = if (topBar == KeyboardTopBar.CANDIDATES) View.VISIBLE else View.GONE
+        panel.findViewById<View>(R.id.toolbar).visibility =
+            if (topBar == KeyboardTopBar.TOOLS) View.VISIBLE else View.GONE
     }
 
     private fun addCandidate(bar: LinearLayout, label: String, action: () -> Unit) {
         bar.addView(TextView(this).apply {
             text = label
+            setTextColor(getColor(R.color.panel_text))
             textSize = 17f
             maxLines = 1
             minWidth = dp(48)
@@ -711,36 +737,24 @@ class FloatingImeService : InputMethodService() {
 
     // ---------- 位置持久化 ----------
 
-    private fun currentOrientationKey(): String =
-        if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            ORIENTATION_PORT
-        } else {
-            ORIENTATION_LAND
-        }
-
-    private fun loadPlacement(key: String) {
-        if (controller?.form == KeyboardForm.PHONE_DOCKED) return
+    private fun loadPlacement() {
+        val current = controller ?: return
+        if (!current.form.allowsOneHand) return
+        val key = placementKey
         val generation = ++placementGeneration
         serviceScope.launch {
-            val snapshot = placementStore.load(key)
-            if (key != orientationKey || generation != placementGeneration) return@launch
-            loadedOrientationKey = key
-            loadedSnapshot = snapshot
-            controller?.takeIf { it.form == KeyboardForm.TABLET_FLOATING }?.let {
-                it.restore(snapshot)
-                updateOneHandLabel(it.mode)
-            }
+            val snapshot = placementStore.load(key, current.defaultPlacement)
+            if (controller !== current || generation != placementGeneration) return@launch
+            current.restore(snapshot)
+            updateOneHandLabel(current.mode)
         }
     }
 
-    private fun savePlacement() {
-        val c = controller
-        if (c == null || c.form == KeyboardForm.PHONE_DOCKED || !c.isLayoutReady) return
+    private fun savePlacement(current: FloatingWindowController) {
+        if (controller !== current || !current.form.allowsOneHand || !current.isLayoutReady) return
         placementGeneration++
-        val snapshot = c.currentSnapshot()
-        val key = orientationKey
-        loadedOrientationKey = key
-        loadedSnapshot = snapshot
+        val snapshot = current.currentSnapshot()
+        val key = placementKey
         serviceScope.launch {
             placementStore.save(key, snapshot)
         }
@@ -764,8 +778,32 @@ class FloatingImeService : InputMethodService() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        rebuildingForRotation = active &&
+            landscape != (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        val oldScroll = candidateScroll?.scrollX ?: 0
+        try {
+            super.onConfigurationChanged(newConfig)
+            if (rebuildingForRotation && oldScroll > 0) {
+                candidateScroll?.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                    override fun onLayoutChange(
+                        v: View, left: Int, top: Int, right: Int, bottom: Int,
+                        oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int,
+                    ) {
+                        v.removeOnLayoutChangeListener(this)
+                        if (v.isShown) v.scrollTo(oldScroll, 0)
+                    }
+                })
+            }
+        } finally {
+            rebuildingForRotation = false
+        }
+    }
+
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        // 系统重建视图时同步重启原编辑器。其他编辑器生命周期仍按原逻辑清理。
+        if (rebuildingForRotation && restarting) return
         clearEditor()
         val type = info.inputType and InputType.TYPE_MASK_CLASS
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
@@ -794,15 +832,11 @@ class FloatingImeService : InputMethodService() {
         super.onStartInputView(info, restarting)
         active = true
         updateClipboardListener()
-        val key = currentOrientationKey()
-        if (key != orientationKey || wasHidden) {
-            orientationKey = key
-            loadPlacement(key)
-        }
+        if (wasHidden) loadPlacement()
         wasHidden = false
         updateKeyboard()
         showPanel()
-        updateCandidates()
+        if (rebuildingForRotation) renderCandidates(resetScroll = false) else updateCandidates()
     }
 
     override fun onUpdateSelection(

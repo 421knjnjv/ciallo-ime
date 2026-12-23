@@ -19,13 +19,12 @@ private val Context.windowPlacementDataStore: DataStore<Preferences> by preferen
 
 /**
  * 使用 DataStore Preferences 保存悬浮键盘位置/尺寸/单手模式。
- * 横屏、竖屏分别保存（键名前缀 "land" / "port"），位置为归一化坐标。
+ * 平板横屏、竖屏和手机横屏分别保存（"land" / "port" / "phone_land"），位置为归一化坐标。
  */
 class WindowPlacementStore(private val context: Context) {
 
-    suspend fun load(orientationKey: String): PlacementSnapshot {
+    suspend fun load(orientationKey: String, defaults: PlacementSnapshot): PlacementSnapshot {
         val prefs = context.windowPlacementDataStore.data.first()
-        val defaults = PlacementSnapshot.default()
         return PlacementSnapshot(
             normalWidthDp = prefs[floatPreferencesKey(k(orientationKey, "normal_width_dp"))] ?: defaults.normalWidthDp,
             normalHeightDp = prefs[floatPreferencesKey(k(orientationKey, "normal_height_dp"))] ?: defaults.normalHeightDp,

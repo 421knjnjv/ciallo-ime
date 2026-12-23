@@ -12,25 +12,25 @@ internal class FloatingWindowController(
     private val panel: View,
     private val density: Float,
     val form: KeyboardForm,
-    initialDockedOneHand: Boolean,
     private val onInsetsDirty: () -> Unit,
 ) {
-    private val placement = PlacementController(density)
-    private val docked = form == KeyboardForm.PHONE_DOCKED
-    private var dockedOneHand = initialDockedOneHand
+    private val config = if (form == KeyboardForm.PHONE_FLOATING) PlacementConfig.phoneLandscape else PlacementConfig()
+    private val placement = PlacementController(density, config)
+    val defaultPlacement: PlacementSnapshot get() = config.defaultPlacement
+    private val docked = !form.allowsOneHand
 
     val isLayoutReady: Boolean
         get() = if (docked) panel.isLaidOut else
             placement.viewportWidth > 0 && placement.panelWidth > 0 && placement.panelHeight > 0
 
     val mode: WindowMode
-        get() = if (!docked) placement.mode else if (dockedOneHand) WindowMode.ONE_HAND else WindowMode.NORMAL
+        get() = if (docked) WindowMode.NORMAL else placement.mode
 
     init {
         root.panelSizeProvider = FloatingRootLayout.PanelSizeProvider { viewportWidth, viewportHeight ->
             if (docked) {
-                val bounds = DockedBounds.fit(viewportWidth, viewportHeight, density, dockedOneHand)
-                panel.translationX = bounds.left.toFloat()
+                val bounds = DockedBounds.fit(viewportWidth, viewportHeight, density)
+                panel.translationX = 0f
                 panel.translationY = bounds.top.toFloat()
                 return@PanelSizeProvider bounds.width to bounds.height
             }
@@ -55,12 +55,9 @@ internal class FloatingWindowController(
 
     /** 普通 <-> 单手切换；返回切换后的模式。 */
     fun toggleOneHand(): WindowMode {
-        if (docked) {
-            dockedOneHand = !dockedOneHand
-        } else {
-            placement.toggleOneHand()
-            applyTransform()
-        }
+        if (docked) return WindowMode.NORMAL
+        placement.toggleOneHand()
+        applyTransform()
         // 宽度变化需要重新测量；requestLayout 同时触发下一帧的 insets 重算。
         root.requestLayout()
         onInsetsDirty()

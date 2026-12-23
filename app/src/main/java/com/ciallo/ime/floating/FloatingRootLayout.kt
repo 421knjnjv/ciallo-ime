@@ -44,7 +44,7 @@ class FloatingRootLayout @JvmOverloads constructor(
         var top = insets.systemWindowInsetTop
         var right = insets.systemWindowInsetRight
         var bottom = insets.systemWindowInsetBottom
-        if (keyboardForm == KeyboardForm.PHONE_DOCKED && android.os.Build.VERSION.SDK_INT >= 28) {
+        if (keyboardForm != KeyboardForm.TABLET_FLOATING && android.os.Build.VERSION.SDK_INT >= 28) {
             insets.displayCutout?.let {
                 left = maxOf(left, it.safeInsetLeft)
                 top = maxOf(top, it.safeInsetTop)

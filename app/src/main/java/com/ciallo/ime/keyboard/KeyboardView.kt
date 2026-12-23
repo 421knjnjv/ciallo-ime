@@ -44,6 +44,19 @@ class KeyboardView @JvmOverloads constructor(
     private val specialKeyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE5E7EB.toInt() }
     private val pressedKeyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFBFD4FF.toInt() }
     private val activeKeyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF93C5FD.toInt() }
+    var translucentKeys: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            keyBgPaint.alpha = if (value) 178 else 255
+            specialKeyBgPaint.alpha = if (value) 166 else 255
+            pressedKeyBgPaint.alpha = if (value) 224 else 255
+            activeKeyBgPaint.alpha = if (value) 204 else 255
+            invalidate()
+        }
+
+    internal var compactPortrait = false
+
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
@@ -116,6 +129,7 @@ class KeyboardView @JvmOverloads constructor(
         val rowCount = rows.size
         val rowHeight = height.toFloat() / rowCount
         val verticalInset = min(rowGap / 2f, rowHeight / 4f)
+        val horizontalGap = if (compactPortrait) 3f * density else keyGap
         rows.forEachIndexed { rowIndex, row ->
             val top = rowIndex * rowHeight
             val bottom = (rowIndex + 1) * rowHeight
@@ -127,9 +141,9 @@ class KeyboardView @JvmOverloads constructor(
                 val slotLeft = left
                 val slotRight = left + key.weight * unitWidth
                 val keyRect = RectF(
-                    slotLeft + keyGap / 2f,
+                    slotLeft + horizontalGap / 2f,
                     top + verticalInset,
-                    slotRight - keyGap / 2f,
+                    slotRight - horizontalGap / 2f,
                     bottom - verticalInset,
                 )
                 laidOutKeys += LaidOutKey(key, RectF(slotLeft, top, slotRight, bottom), keyRect)
@@ -140,7 +154,8 @@ class KeyboardView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val textSize = min(20f * scaledDensity, laidOutKeys.firstOrNull()?.rect?.height()?.times(0.42f) ?: 0f)
+        val maxTextSize = if (compactPortrait) 19f else 20f
+        val textSize = min(maxTextSize * scaledDensity, laidOutKeys.firstOrNull()?.rect?.height()?.times(0.42f) ?: 0f)
         val size = textSize.coerceAtLeast(8f * scaledDensity)
 
         for (lk in laidOutKeys) {

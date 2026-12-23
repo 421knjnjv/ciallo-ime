@@ -41,12 +41,25 @@ data class PlacementSnapshot(
 /** 尺寸与约束参数，全部以 dp / 比例表示，不写死物理像素。 */
 data class PlacementConfig(
     val normalWidthFraction: Float = 0.55f,
-    val normalHeightDp: Float = 320f,
     val oneHandScale: Float = 0.75f,
     val edgeMarginDp: Float = 12f,
     val minWidthDp: Float = 280f,
     val minHeightDp: Float = 272f,
-)
+    val defaultPlacement: PlacementSnapshot = PlacementSnapshot.default(),
+) {
+    companion object {
+        internal val phoneLandscape = PlacementConfig(
+            normalWidthFraction = 0.67f,
+            edgeMarginDp = 0f,
+            minHeightDp = (32 + TOP_BAR_HEIGHT_DP + KEY_ROW_COUNT * 40 + 48).toFloat(),
+            defaultPlacement = PlacementSnapshot.default().copy(
+                normalWidthDp = 0f, // 0 表示按可用宽度比例计算。
+                normalHeightDp = (32 + TOP_BAR_HEIGHT_DP + KEY_ROW_COUNT * 44 + 48).toFloat(),
+                normalPosX = 1f,
+            ),
+        )
+    }
+}
 
 /**
  * 悬浮键盘位置/尺寸/模式的纯逻辑控制器。
@@ -62,7 +75,7 @@ class PlacementController(
         private set
     var viewportHeight: Int = 0
         private set
-    var snapshot: PlacementSnapshot = PlacementSnapshot.default()
+    var snapshot: PlacementSnapshot = config.defaultPlacement
         private set
     var panelWidth: Int = 0
         private set
@@ -170,9 +183,12 @@ class PlacementController(
         }
         val margin = dp(config.edgeMarginDp)
         val availW = (viewportWidth - 2f * margin).coerceAtLeast(1f)
-        val desiredNormal = if (snapshot.normalWidthDp == PlacementSnapshot.default().normalWidthDp) {
-            min(viewportWidth * config.normalWidthFraction, dp(snapshot.normalWidthDp))
-        } else dp(snapshot.normalWidthDp)
+        val widthByViewport = viewportWidth * config.normalWidthFraction
+        val desiredNormal = when (snapshot.normalWidthDp) {
+            0f -> widthByViewport
+            config.defaultPlacement.normalWidthDp -> min(widthByViewport, dp(snapshot.normalWidthDp))
+            else -> dp(snapshot.normalWidthDp)
+        }
         var w = desiredNormal.coerceIn(min(dp(config.minWidthDp), availW), availW)
         if (mode == WindowMode.ONE_HAND) {
             w *= snapshot.oneHandScale
@@ -239,7 +255,7 @@ class PlacementController(
     private fun dp(value: Float): Float = value * density
 
     private fun clampSnapshot(s: PlacementSnapshot): PlacementSnapshot = s.copy(
-        normalWidthDp = s.normalWidthDp.coerceIn(config.minWidthDp, 1200f),
+        normalWidthDp = if (s.normalWidthDp == 0f) 0f else s.normalWidthDp.coerceIn(config.minWidthDp, 1200f),
         normalHeightDp = s.normalHeightDp.coerceIn(config.minHeightDp, 900f),
         normalPosX = s.normalPosX.coerceIn(0f, 1f),
         normalPosY = s.normalPosY.coerceIn(0f, 1f),
